@@ -4,7 +4,7 @@
 
 | 구분 | 값 | 저장 위치 | 의미 |
 |---|---|---|---|
-| **계정 상태** | `UNVERIFIED`, `VERIFIED` | `members.identity_verification_status`, `identity_verified_at` | 이 계정이 본인확인을 마쳤는지 |
+| **계정 상태** | `UNVERIFIED`, `VERIFIED` | `members.identity_verification_status`, `members.identity_verified_at` | 이 계정이 본인확인을 마쳤는지 |
 | **시도 상태** | `PENDING`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `EXPIRED` | `identity_verifications.status` | 본인확인 버튼을 누를 때마다 생기는 시도 1건의 진행 상황 |
 
 시도가 실패·취소·만료돼도 계정에는 아무 일도 일어나지 않습니다. 계정이 `VERIFIED`로 바뀌는 경로는 **시도 1건이 `SUCCEEDED`로 확정될 때** 하나뿐입니다.
