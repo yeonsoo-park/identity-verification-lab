@@ -61,7 +61,7 @@ stateDiagram-v2
 | 7 | 외부 서버 연결 실패·시간 초과 | 실패로 단정하지 않는다. 상태는 그대로 두고 503을 응답한다. 유효시간 + 유예시간(10분)이 지나도록 확인되지 않을 때만 EXPIRED(`UNCONFIRMED_AFTER_EXPIRY`) | 503 → 재조회로 복구 | E2E S4, JUnit |
 | 8 | 성공 후 원래 화면으로 돌아오지 못함 | 결과는 외부에 남아 있다. 데모 화면은 sessionStorage의 verificationId로 다시 조회한다. 사용자가 [본인확인하기]를 다시 누르면, 서버가 PENDING으로 남아 있는 이전 시도의 결과를 외부 기관에 확인해 이미 성공했다면 계정을 본인확인 완료로 바꾸고 409를 한다 | 409 → 내 정보 새로고침 → 완료 표시 | JUnit `successWithoutReturnIsRecoveredOnNextStart` |
 | 9 | 결과를 반복 조회 | 종료된 시도는 외부를 다시 호출하지 않는다. `markIdentityVerified`는 이미 VERIFIED면 아무것도 하지 않는다 | 완료 시각 불변 | E2E S1, JUnit |
-| 10 | 성공·취소·만료가 동시에 도착 | 모든 종료 처리는 시도 행 잠금(`SELECT … FOR UPDATE`) 후 "아직 PENDING인가?"를 다시 확인한다. 먼저 잠금을 잡은 쪽 하나만 반영된다 | 종료 상태 1개, 계정 반영 1회 | JUnit `concurrentFinalization` |
+| 10 | 성공·취소·만료가 동시에 도착 | 모든 종료 처리는 시도 행 잠금(`SELECT … FOR UPDATE`) 후 "아직 PENDING인가?"를 다시 확인한다. 성공·취소·만료 처리가 겹치면, 서버가 처음 확정한 결과를 해당 시도의 최종 상태로 유지한다 | 최종 상태는 1개. SUCCEEDED일 때만 계정을 1회 갱신. | JUnit `concurrentFinalization` |
 | 11 | 세션 만료 후 같은 회원으로 재로그인 | 요청 소유자는 userId 기준이다. 새 토큰으로도 같은 요청을 조회·재사용할 수 있다 | 200 | E2E S6 |
 | 12 | 인증 대기 중 회원 탈퇴 | 탈퇴 트랜잭션 안에서 `IdentityVerificationWithdrawalCleaner`가 PENDING을 CANCELLED(`MEMBER_WITHDRAWN`)로 확정한다. 성공 반영 시점에도 회원이 활성 상태인지 다시 확인한다. 탈퇴할 때 계정 본인확인 상태도 초기화한다 | 이후 외부 성공은 반영 안 됨 | E2E S6, JUnit |
 | 13 | 이미 확인 완료된 회원이 추가 요청 | 새 시도를 만들지 않는다 | 409 `IDENTITY_ALREADY_VERIFIED` | E2E S1 |
