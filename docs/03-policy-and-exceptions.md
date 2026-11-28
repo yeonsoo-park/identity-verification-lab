@@ -14,7 +14,7 @@ stateDiagram-v2
     [*] --> PENDING: 요청 생성
     PENDING --> SUCCEEDED: 외부 성공 확인 (유효시간 내) → 계정 VERIFIED
     PENDING --> FAILED: 외부 실패 확인 / 외부에 요청 없음
-    PENDING --> CANCELLED: 명시 취소 / 외부 화면 취소 / 대기 중 탈퇴
+    PENDING --> CANCELLED: 명시 취소(사용자 요청에 따른 취소) / 외부 화면 취소 / 대기 중 탈퇴
     PENDING --> EXPIRED: 유효시간 경과 / 성공이 유효시간 뒤 / 장기 확인 불가
     SUCCEEDED --> [*]
     FAILED --> [*]
