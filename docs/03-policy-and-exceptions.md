@@ -59,7 +59,7 @@ stateDiagram-v2
 | 5 | 명시 취소 vs 화면 닫기 | 명시 취소만 `/cancel`을 호출한다. 화면을 닫으면 아무것도 호출하지 않고 요청은 유효시간까지 PENDING이다(돌아오면 이어서 진행) | 취소 200 CANCELLED / 닫기 후 재진입 시 200 RESUMED | E2E S2 |
 | 6 | 인증 유효시간 만료 | 외부가 만료를 알려 오면 EXPIRED(`PROVIDER_EXPIRED`). 외부는 아직 대기인데 서비스 유효시간이 지나면 EXPIRED(`EXPIRED_BEFORE_COMPLETION`)로 두고 외부 요청도 취소 처리한다 | 200 EXPIRED, 계정 미확인 | E2E S2, JUnit |
 | 7 | 외부 서버 연결 실패·시간 초과 | 실패로 단정하지 않는다. 상태는 그대로 두고 503을 응답한다. 유효시간 + 유예시간(10분)이 지나도록 확인되지 않을 때만 EXPIRED(`UNCONFIRMED_AFTER_EXPIRY`) | 503 → 재조회로 복구 | E2E S4, JUnit |
-| 8 | 성공 후 원래 화면으로 돌아오지 못함 | 결과는 외부에 남아 있다. 데모 화면은 sessionStorage의 verificationId로 다시 조회한다. 그 값도 잃었다면 '본인확인하기'를 다시 눌렀을 때 생성 API가 기존 PENDING을 동기화하고, 성공이 반영되면 409를 응답한다 | 409 → 내 정보 새로고침 → 완료 표시 | JUnit `successWithoutReturnIsRecoveredOnNextStart` |
+| 8 | 성공 후 원래 화면으로 돌아오지 못함 | 결과는 외부에 남아 있다. 데모 화면은 sessionStorage의 verificationId로 다시 조회한다. 사용자가 [본인확인하기]를 다시 누르면, 서버가 PENDING으로 남아 있는 이전 시도의 결과를 외부 기관에 확인해 이미 성공했다면 계정을 본인확인 완료로 바꾸고 409를 한다 | 409 → 내 정보 새로고침 → 완료 표시 | JUnit `successWithoutReturnIsRecoveredOnNextStart` |
 | 9 | 결과를 반복 조회 | 종료된 시도는 외부를 다시 호출하지 않는다. `markIdentityVerified`는 이미 VERIFIED면 아무것도 하지 않는다 | 완료 시각 불변 | E2E S1, JUnit |
 | 10 | 성공·취소·만료가 동시에 도착 | 모든 종료 처리는 시도 행 잠금(`SELECT … FOR UPDATE`) 후 "아직 PENDING인가?"를 다시 확인한다. 먼저 잠금을 잡은 쪽 하나만 반영된다 | 종료 상태 1개, 계정 반영 1회 | JUnit `concurrentFinalization` |
 | 11 | 세션 만료 후 같은 회원으로 재로그인 | 요청 소유자는 userId 기준이다. 새 토큰으로도 같은 요청을 조회·재사용할 수 있다 | 200 | E2E S6 |
