@@ -85,16 +85,18 @@ stateDiagram-v2
 
 ## 3.6 종료 사유 코드 (`endReason`)
 
+기관의 인증 마감과, 우리 서비스 내 확인 마감 시각(=유예시간) 간의 차이가 발생할 수 있음.
+
 | 코드 | 상태 | 뜻 |
 |---|---|---|
 | `USER_CANCELLED` | CANCELLED | 서비스 화면에서 취소했고 외부에서도 취소를 확인함 |
 | `USER_CANCELLED_PROVIDER_UNCONFIRMED` | CANCELLED | 서비스 화면에서 취소했지만 외부 연결 실패로 외부 쪽 취소는 확인하지 못함 |
 | `MEMBER_WITHDRAWN` | CANCELLED | 인증 대기 중 탈퇴 |
-| `PROVIDER_USER_CANCELLED` | CANCELLED | 모의 인증 화면에서 사용자가 취소 |
+| `PROVIDER_USER_CANCELLED` | CANCELLED | 모의 인증 화면에서 사용자가 취소 (서비스 밖) |
 | `PROVIDER_REJECTED` | FAILED | 외부가 인증 실패로 판정(모의 시나리오: 정보 불일치) |
-| `PROVIDER_TRANSACTION_NOT_FOUND` | FAILED | 외부에 해당 요청이 없음(예: 모의 서버 재시작) |
+| `PROVIDER_TRANSACTION_NOT_FOUND` | FAILED | 서비스 내에는 요청이 존재하는데, 외부에는 해당 요청이 없음(예: 모의 서버 재시작) |
 | `PROVIDER_EXPIRED` | EXPIRED | 외부 유효시간 경과 |
-| `EXPIRED_BEFORE_COMPLETION` | EXPIRED | 서비스 유효시간까지 외부에서 완료되지 않음 |
-| `SUCCEEDED_AFTER_EXPIRY` | EXPIRED | 외부 성공 시각이 서비스 유효시간 이후 |
+| `EXPIRED_BEFORE_COMPLETION` | EXPIRED | 서비스 내 유효시간까지 외부에서 처리가 완료되지 않음 |
+| `SUCCEEDED_AFTER_EXPIRY` | EXPIRED | 외부 성공 시각이 서비스 유효시간 이후인 경우 |
 | `UNCONFIRMED_AFTER_EXPIRY` | EXPIRED | 유효시간 + 유예시간이 지나도록 외부 결과를 확인할 수 없음 |
-| `REGISTRATION_UNCONFIRMED` | EXPIRED | 외부 등록 응답을 받지 못한 채 유효시간 경과 |
+| `REGISTRATION_UNCONFIRMED` | EXPIRED | 외부 등록 응답을 받지 못한 채 유효시간 경과 (=기관에 인증 건이 만들어졌는지조차 확인되지 않은 경우) |
