@@ -1,46 +1,75 @@
 # 7. 요구사항 ↔ API ↔ 테스트 대응표
 
-테스트는 세 종류이며, 표의 표기는 아래와 같습니다.
+> **이 문서가 답하는 질문:** "기획서에 적은 요구사항이 정말 그대로 동작하나요?"
+>
+> 요구사항마다 **어떤 API에서, 어떤 코드가 처리하고, 어떤 테스트로 확인되는지**를 한 줄로 연결했습니다. 누가 "이 요구사항 지켜지고 있어요?"라고 물으면, 말 대신 해당 테스트를 보여주면 됩니다.
+> 요구사항 원문은 [11 요구사항 정의서](11-requirements.md), 실행 방법은 [06 실행과 검증](06-run-and-verify.md)에 있습니다.
 
-| 표기 | 종류 | 실행 |
-|---|---|---|
-| **U** | 단위 (`IdentityVerificationStateTest`, `ResultSignatureVerifierTest`, `LabEnvironmentGuardTest`) | `./gradlew test` |
-| **I** | 통합 (`IdentityVerificationIntegrationTest`, `AuthAndMemberTest`). 로컬 PostgreSQL 사용. 외부 기관은 Fake, 시계는 앞당길 수 있는 시계로 바꿔 실행 | `./gradlew test` |
-| **E** | 실제 HTTP E2E (`lab/e2e/run_e2e.py`). 서버 ↔ 모의 서버 | `./lab/run-lab.sh --e2e` |
+## 7.0 테스트는 세 종류입니다
 
-## 7.1 검증 기준별 대응
+사람이 화면을 하나씩 눌러 확인하면 느리고, 빠뜨리고, 코드를 고칠 때마다 다시 해야 합니다. 그래서 **확인하는 일 자체를 코드로 만들어 두고** 명령 한 번으로 돌립니다.
 
-| # | 요구사항 | API | 코드 위치 | 테스트 |
+| 표기 | 종류 | 쉽게 말하면 | 무엇을 확인하나 | 실행 |
 |---|---|---|---|---|
-| 1 | 테스트 회원으로 로그인 후 인증 요청 생성 | 테스트 로그인, A1 | `TestLoginService`, `IdentityVerificationService#start` | E S1 / I 전체 |
-| 2 | 모의 성공 후 내 정보에 확인 완료와 완료 시각 반영 | A2, A4 | `IdentityVerificationTxService#applySuccess`, `Member#markIdentityVerified` | E S1 |
-| 3 | 취소·실패·만료 시 미확인 유지 | A2, A3 | `applyProviderResult` | E S2 / I `expiresOnServiceSide`, `successAfterExpiryIsNotAccepted` |
-| 4 | 다른 회원의 요청 접근 차단 | A2, A3 | `findByVerificationIdAndMemberId` | E S3 / I `otherMemberBlocked` |
-| 5 | 반복 요청·반복 조회 시 중복 처리 방지 | A1, A2 | 부분 유니크 인덱스, `sync()`, `markIdentityVerified` | E S1·S7 / I `concurrentFinalization` / U `markVerifiedOnce` |
-| 6 | 외부 서버 장애 후 재조회로 복구 | A2 | `sync()`의 미확정 처리 | E S4 / I `outageBeforeAndAfterGrace` |
-| 7 | 만료·종료된 요청의 상태 역전 방지 | A2 | `IdentityVerification#finish` | E S2·S5 / U `noReversal` / I `cancelWhileProviderDown` |
-| 8 | 탈퇴 회원에게 결과 미반영 | DELETE /members/me, A2 | `IdentityVerificationWithdrawalCleaner`, `applySuccess`의 활성 회원 검사 | E S6 / U `withdrawalResetsVerification` / I `AuthAndMemberTest#withdrawal` |
-| 9 | 실습 기능이 실제 환경으로 새지 않음 | – | `LabEnvironmentGuard` | U `LabEnvironmentGuardTest` 5개 |
-| 10 | 인증 기반 동작 (토큰으로만 회원 식별, 탈퇴 토큰 차단, 공통 오류 형식) | 전체 | `JwtAuthenticationFilter`, `SecurityConfig` | I `AuthAndMemberTest` 5개, E S3 |
-| 11 | 외부 결과 위·변조와 신뢰할 수 없는 서명자 차단 | A2 | `ResultSignatureVerifier`, `verifyIntegrity` | U `ResultSignatureVerifierTest` 7개 / E S8 |
+| **U** | 단위 테스트 | 부품 하나만 떼어 검사 | 상태 규칙, 서명 검증, 실습 안전장치처럼 **작은 규칙 하나** (`IdentityVerificationStateTest`, `ResultSignatureVerifierTest`, `LabEnvironmentGuardTest`) | `./gradlew test` |
+| **I** | 통합 테스트 | 부품을 조립해서 시동 걸어 보기 | DB까지 붙여서 **동시 요청, 장애, 만료** 같은 상황 (`IdentityVerificationIntegrationTest`, `AuthAndMemberTest`) | `./gradlew test` |
+| **E** | E2E 테스트 | 실제 도로 주행 | 서비스 서버와 모의 인증기관이 **실제 HTTP로 주고받는 전체 흐름** (`lab/e2e/run_e2e.py`) | `./lab/run-lab.sh --e2e` |
 
-## 7.2 정책·예외별 추가 대응
+통합 테스트에는 두 가지 장치를 씁니다.
 
-| 정책·예외 | 테스트 |
+- **가짜 외부 기관(Fake):** 진짜 기관에 "장애를 내 달라"고 할 수 없으므로, 성공·실패·장애를 마음대로 만들 수 있는 가짜 기관을 붙입니다.
+- **앞당길 수 있는 시계:** "5분 지나면 만료"를 확인하려고 5분을 기다리지 않고, 테스트 안에서 시간을 앞으로 넘깁니다.
+
+E2E는 사용자 상황 8개(S1~S8)로 나눴습니다.
+
+| 시나리오 | 확인하는 상황 |
 |---|---|
-| 클라이언트가 보낸 성공 값을 믿지 않음 | I `clientCannotClaimSuccess`, E S1 (복귀 URL에 결과값이 없는지 확인) |
-| 버튼 연속 클릭과 동시 요청 | E S1 (연속), S7 (동시 5회) |
-| 등록 응답 유실 후 재시도 멱등 | E S4 (`DROP_AFTER_PROCESS`) / I `registrationUnconfirmed` |
-| 명시 취소와 화면 닫기 구분 | E S2 |
-| 취소와 성공의 경합 (외부 기준) | I `successBeatsCancel` |
-| 외부 장애 중 취소 (서비스 기준) | I `cancelWhileProviderDown` |
-| 성공 후 앱으로 복귀하지 못함 → 다음 진입 때 반영 | I `successWithoutReturnIsRecoveredOnNextStart` |
-| 세션 만료 후 같은 회원 재로그인 | E S6 |
-| 이미 확인 완료된 회원의 추가 요청 | E S1 (409) |
-| 등록되지 않은 callback URL 거부 | E S8 (`MV9107`) |
-| 제휴사 포털 노출 | E S8 |
-| 문서와 코드 일치 | `python3 lab/tools/check_docs.py` |
-| 응답 시각과 저장 시각 일치 (취소 재호출 멱등) | I `timestampsMatchDatabasePrecision`, E S2 |
+| S1 | 로그인 → 요청 → 모의 성공 → 내 정보 반영. 같은 요청을 반복해도 한 번만 처리 |
+| S2 | 취소·실패·만료하면 미확인 유지. 명시적 취소와 창 닫기를 구분 |
+| S3 | 다른 회원의 요청에는 접근할 수 없음 |
+| S4 | 외부 서버 장애·시간 초과·응답 유실 뒤 재조회로 복구 |
+| S5 | 이미 끝난 요청의 상태가 뒤집히지 않음 |
+| S6 | 세션 만료 뒤 같은 회원 재로그인, 인증 대기 중 탈퇴 |
+| S7 | 버튼 연타와 동시 요청에도 진행 중 요청은 1건 |
+| S8 | 결과 전자서명 검증. 위·변조와 신뢰할 수 없는 서명자 차단 |
+
+## 7.1 요구사항별 확인 방법
+
+처음 정한 검증 기준 10개(1~10번)에, 결과 위·변조 차단(11번)을 추가했습니다.
+
+| # | 요구사항 | 어떻게 확인하나 (쉬운 말) | API | 코드 위치 | 테스트 |
+|---|---|---|---|---|---|
+| 1 | 테스트 회원으로 로그인 후 인증 요청 생성 | 로그인하고 요청을 만들 수 있는지 | 테스트 로그인, A1 | `TestLoginService`, `IdentityVerificationService#start` | E S1 / I 전체 |
+| 2 | 모의 성공 후 내 정보에 확인 완료와 완료 시각 반영 | 성공하면 마이페이지에 '확인 완료'와 시각이 보이는지 | A2, A4 | `IdentityVerificationTxService#applySuccess`, `Member#markIdentityVerified` | E S1 |
+| 3 | 취소·실패·만료 시 미확인 유지 | 성공이 아니면 계정이 미확인으로 남는지. 만료 뒤 도착한 성공도 받지 않는지 | A2, A3 | `applyProviderResult` | E S2 / I `expiresOnServiceSide`, `successAfterExpiryIsNotAccepted` |
+| 4 | 다른 회원의 요청 접근 차단 | 남의 요청 ID를 넣으면 '없는 요청'으로 응답하는지 | A2, A3 | `findByVerificationIdAndMemberId` | E S3 / I `otherMemberBlocked` |
+| 5 | 반복 요청·반복 조회 시 중복 처리 방지 | 여러 번 눌러도, 결과가 동시에 와도 계정 반영은 한 번인지. DB에서 한 번, 반영 처리에서 한 번, 두 겹으로 막음 | A1, A2 | 부분 유니크 인덱스, `sync()`, `markIdentityVerified` | E S1·S7 / I `concurrentFinalization` / U `markVerifiedOnce` |
+| 6 | 외부 서버 장애 후 재조회로 복구 | 장애 중에는 실패가 아니라 '미확정'으로 두고, 살아나면 다시 조회해 반영하는지 | A2 | `sync()`의 미확정 처리 | E S4 / I `outageBeforeAndAfterGrace` |
+| 7 | 만료·종료된 요청의 상태 역전 방지 | 한 번 끝난 요청이 다른 상태로 뒤집히지 않는지 | A2 | `IdentityVerification#finish` | E S2·S5 / U `noReversal` / I `cancelWhileProviderDown` |
+| 8 | 탈퇴 회원에게 결과 미반영 | 탈퇴한 뒤 도착한 성공 결과가 반영되지 않고, 확인 상태도 지워지는지 | DELETE /members/me, A2 | `IdentityVerificationWithdrawalCleaner`, `applySuccess`의 활성 회원 검사 | E S6 / U `withdrawalResetsVerification` / I `AuthAndMemberTest#withdrawal` |
+| 9 | 실습 기능이 실제 환경으로 새지 않음 | 테스트 로그인·모의 기관 같은 실습 기능이 운영 설정에서는 켜지지 않는지 | – | `LabEnvironmentGuard` | U `LabEnvironmentGuardTest` 5개 |
+| 10 | 인증 기반 동작 | 토큰으로만 회원을 식별하는지, 탈퇴한 회원의 토큰을 막는지, 오류 응답 형식이 같은지 | 전체 | `JwtAuthenticationFilter`, `SecurityConfig` | I `AuthAndMemberTest` 5개, E S3 |
+| 11 | 외부 결과 위·변조와 신뢰할 수 없는 서명자 차단 | 결과의 전자서명이 맞고, 이 요청의 결과가 맞을 때만 반영하는지 | A2 | `ResultSignatureVerifier`, `verifyIntegrity` | U `ResultSignatureVerifierTest` 7개 / E S8 |
+
+## 7.2 정책·예외별 추가 확인
+
+요구사항에는 없지만 실제로 자주 생기는 상황입니다. 어떤 기준으로 처리하기로 정했는지 함께 적었습니다.
+
+| 상황 | 정한 기준 | 테스트 |
+|---|---|---|
+| 앱이 "성공했다"고 보내 옴 | 믿지 않음. 서버가 기관에 직접 조회한 결과만 씀. 앱 복귀 주소에는 결과값을 넣지 않음 | I `clientCannotClaimSuccess`, E S1 (복귀 URL에 결과값이 없는지 확인) |
+| 버튼 연속 클릭, 동시 요청 | 진행 중 요청은 1건만 | E S1 (연속), S7 (동시 5회) |
+| 요청 등록 직후 응답 유실 → 재시도 | 같은 요청 ID로 다시 보내도 중복으로 만들지 않음(멱등) | E S4 (`DROP_AFTER_PROCESS`) / I `registrationUnconfirmed` |
+| [취소] 버튼과 창 닫기 | 취소는 종료, 창 닫기는 보류(돌아오면 이어서 진행) | E S2 |
+| 취소와 성공이 동시에 도착 | 기관이 이미 성공을 확정했으면 **성공이 이김** | I `successBeatsCancel` |
+| 기관 장애 중 사용자가 취소 | 결과를 알 수 없으므로 **서비스 기준으로 취소** | I `cancelWhileProviderDown` |
+| 성공했는데 앱으로 못 돌아옴 | 다음에 다시 시작할 때 이전 결과를 먼저 조회해 반영. 사용자가 인증을 또 하지 않음 | I `successWithoutReturnIsRecoveredOnNextStart` |
+| 세션 만료 후 같은 회원 재로그인 | 확인 상태는 그대로 유지 | E S6 |
+| 이미 확인 완료된 회원이 또 요청 | '이미 완료'로 안내 (409) | E S1 (409) |
+| 등록되지 않은 복귀 URL | 요청을 거부 (`MV9107`) | E S8 (`MV9107`) |
+| 제휴사 포털 노출 | 포털에서 요청 현황을 볼 수 있음 | E S8 |
+| 문서와 코드 일치 | 코드에 있는 오류코드·결과코드·API 경로 등이 문서에 빠지면 실패 | `python3 lab/tools/check_docs.py` |
+| 같은 취소를 두 번 호출 | 두 응답의 시각까지 같아야 함(멱등) | I `timestampsMatchDatabasePrecision`, E S2 |
 
 ## 7.3 실제 실행 결과
 
@@ -48,27 +77,42 @@
 |---|---|
 | `./gradlew test` | **35개 전부 통과** (단위 18, 통합 17) |
 | `./lab/run-lab.sh --e2e` | **52/52 PASS** (S1~S8) |
-| `python3 lab/tools/check_docs.py` | 불일치 0건 |
-| CI (GitHub Actions) | 문서 점검 → JUnit → E2E ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). 첫 실행에서 E2E 1건 실패(아래 7.5) → 수정 후 통과 |
+| `python3 lab/tools/check_docs.py` | 문서-코드 불일치 0건 |
+| CI (GitHub Actions) | 코드를 올릴 때마다 **문서 점검 → JUnit → E2E** 순서로 자동 실행 ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). 첫 실행에서 E2E 1건 실패(아래 7.5의 ②) → 수정 후 통과 |
 
-## 7.4 범위 밖 / 미검증
+## 7.4 이번에 확인하지 않은 것
+
+"전부 테스트했다"고 하지 않기 위해, 확인하지 않은 범위를 따로 적었습니다. 다음에 보강할 곳이기도 합니다.
 
 | 항목 | 이유 |
 |---|---|
 | 실제 소셜 로그인 | 이 저장소는 테스트 로그인만 제공 ([01 §1.3](01-origin-and-scope.md)) |
-| 인증서 폐지(CRL/OCSP), PKCS#7 형식 | 범위 밖 ([41 §6](41-pki.md)) |
-| 접근토큰 만료(`MV9102`) 후 재발급 경로 | 자동 테스트 없음. `MOCK_IDP_TOKEN_TTL_SECONDS=1`로 재현 가능 |
-| 모의 서버 재시작(`MV9106`) 시 FAILED 처리 | 자동 테스트 없음 |
-| 부하·다중 인스턴스 | 범위 밖 |
+| 인증서 폐지 확인(CRL/OCSP), PKCS#7 형식 | 범위 밖 ([41 §6](41-pki.md)) |
+| 접근토큰 만료(`MV9102`) 후 재발급 | 자동 테스트 없음. `MOCK_IDP_TOKEN_TTL_SECONDS=1`로 직접 재현 가능 |
+| 모의 서버 재시작(`MV9106`) 시 실패 처리 | 자동 테스트 없음 |
+| 부하, 서버 여러 대 | 범위 밖 |
 
-## 7.5 개발 중 테스트가 잡아낸 문제
+## 7.5 자동 검증이 잡아낸 문제
 
-- **탈퇴 변경이 저장되지 않던 버그 (직접 작성한 코드)**
-  - 원인: 탈퇴 정리기의 벌크 UPDATE에 `@Modifying(clearAutomatically = true)`를 붙였습니다. 이 옵션이 영속성 컨텍스트를 비우면서, 탈퇴 트랜잭션이 잠가 둔 회원 엔티티가 분리됐습니다. 그래서 회원 상태 변경이 저장되지 않았습니다.
-  - 발견: E2E의 "탈퇴 → 재로그인" 단계가 실패하면서 드러났습니다.
-  - 조치: 옵션을 제거하고, 이유를 주석으로 남겼습니다(`IdentityVerificationRepository`).
-- **Linux에서만 드러난 시각 정밀도 버그 (CI가 발견)**
-  - 증상: 같은 요청을 두 번 취소하면 두 응답의 `endedAt`이 서로 달랐습니다. 멱등이어야 하는 응답이 달라진 것입니다.
-  - 원인: Linux 시계는 나노초까지 줍니다. 첫 응답은 메모리에 있던 나노초 값을 그대로 돌려줬고, 두 번째 응답은 DB(`TIMESTAMP(6)`, 마이크로초까지 저장)에서 읽은 값을 돌려줬습니다. macOS 시계는 마이크로초까지만 주기 때문에 로컬에서는 드러나지 않았습니다.
-  - 조치: 서버의 기준 시각을 마이크로초 단위로 잘랐습니다. 나노초 시계를 흉내 낸 회귀 테스트 `timestampsMatchDatabasePrecision`도 추가했습니다. 이 테스트는 수정 전에는 실패하고 수정 후에는 통과하는 것을 확인했습니다.
-- **테스트 환경 간섭:** 실습 실행에서 남은 상태가 테스트에 영향을 줬습니다. 테스트 DB를 분리하고, 매 테스트 전에 상태를 초기화하도록 했습니다.
+AI 에이전트가 만든 코드와 문서는 틀릴 수 있다는 전제로 검증 장치를 먼저 만들었고([50 AX](50-ax-automation.md)), 실제로 아래 문제를 잡았습니다.
+
+**① 탈퇴했다고 응답했는데 DB에는 반영되지 않던 버그 (AI가 작성한 코드)**
+- **증상:** 탈퇴 API가 성공(204)을 응답했는데, 회원 상태는 실제로 저장되지 않았습니다.
+- **원인 (쉽게):** 저장하려고 붙잡고 있던 회원 정보를, 함께 돌던 정리 작업이 놓아 버렸습니다. 그래서 저장할 대상이 사라졌습니다.
+- **원인 (기술):** 탈퇴 정리기의 벌크 UPDATE에 붙은 `@Modifying(clearAutomatically = true)`가 영속성 컨텍스트를 비우면서, 탈퇴 트랜잭션이 잠가 둔 회원 엔티티가 분리됐습니다.
+- **발견:** E2E의 "탈퇴 → 재로그인" 단계가 실패했습니다. 부품 단위 테스트만으로는 놓치는 문제를 전체 흐름 테스트가 잡았습니다.
+- **조치:** 옵션을 빼고, 왜 빼야 하는지 주석으로 남겼습니다(`IdentityVerificationRepository`).
+
+**② Linux에서만 생기던 시각 차이 (CI가 발견)**
+- **증상:** 같은 요청을 두 번 취소하면 두 응답의 종료 시각(`endedAt`)이 아주 미세하게 달랐습니다. 같은 요청에는 같은 응답이 나와야 하는데 그게 깨졌습니다.
+- **원인 (쉽게):** Linux 시계는 더 잘게 쪼갠 시각을 주는데, DB는 그만큼 저장하지 않습니다. 첫 응답은 잘게 쪼갠 시각을, 두 번째 응답은 DB에 저장된 시각을 돌려줘서 달라졌습니다.
+- **원인 (기술):** Linux 시계는 나노초까지, DB(`TIMESTAMP(6)`)는 마이크로초까지 저장합니다. macOS 시계는 마이크로초까지만 줘서 로컬에서는 드러나지 않았습니다.
+- **조치:** 서버 기준 시각을 마이크로초 단위로 맞췄습니다. 같은 문제가 다시 생기지 않도록 회귀 테스트 `timestampsMatchDatabasePrecision`을 추가했고, 이 테스트가 **수정 전에는 실패하고 수정 후에는 통과하는 것**까지 확인했습니다. 수정 전에도 통과하는 테스트라면 이 버그를 잡지 못하는 테스트이기 때문입니다.
+
+**③ API 명세에 빠진 응답 코드 (문서 점검 도구가 발견)**
+- **증상:** 코드에는 있는 테스트 로그인 성공 코드(`TEST_LOGIN_SUCCESS`)가 API 명세에는 없었습니다.
+- **발견:** `check_docs.py`를 처음 실행했을 때 바로 잡혔습니다.
+- **조치:** 명세에 추가했습니다. 이후 코드에 새 코드가 생겼는데 문서에 없으면 CI에서 실패합니다.
+
+**그 밖에: 테스트끼리 간섭**
+- 실습 실행에서 남은 상태가 테스트 결과에 영향을 줬습니다. 테스트 DB를 따로 두고, 매 테스트 전에 상태를 초기화하도록 했습니다.
